@@ -19,6 +19,17 @@ cloudflare.com  PQ        X25519MLKEM768
 
 *Measured 2026-12-28 from a single vantage point. Your result may differ by edge, region, and the client groups you offer.*
 
+## Run it
+
+```console
+# straight from GitHub, no install, no dependencies
+npx github:EmperorMew/voidly-verify voidly.ai github.com cloudflare.com
+
+# or clone and run
+git clone https://github.com/EmperorMew/voidly-verify && cd voidly-verify
+node voidly-verify.mjs voidly.ai
+```
+
 ## Why this exists
 
 "Harvest now, decrypt later" doesn't need your future traffic — it only needs your today's traffic to have been captured on a classic key exchange. Hybrid `X25519MLKEM768` is the deployed standard for closing that gap on the key exchange itself. But "PQ-ready" is a claim, and claims should be checkable by a third party with one command.

@@ -1,0 +1,24 @@
+name: pq-probe
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: OpenSSL version (needs 3.5+ for X25519MLKEM768)
+        run: openssl version
+      - name: Probe public endpoints (informational; always prints a table)
+        run: node voidly-verify.mjs voidly.ai github.com cloudflare.com gitlab.com || true
+      - name: Self-check on voidly.ai (fails if our own edge drops the hybrid group)
+        run: node voidly-verify.mjs voidly.ai
