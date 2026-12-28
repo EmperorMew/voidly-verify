@@ -1,105 +1,84 @@
 # voidly-verify
 
-**Does that endpoint actually negotiate post-quantum key exchange?**
+**Ask a TLS endpoint one question: did the key exchange we just negotiated use a post-quantum hybrid?**
 
-One command, one real TLS 1.3 handshake. No dependencies, no HTTP client library, no trust in a vendor's marketing page — `voidly-verify` drives your own OpenSSL 3.5+ (`openssl s_client`) with the group list pinned to a single hybrid post-quantum group, **`X25519MLKEM768`**, and reports the group OpenSSL says it negotiated.
+One real TLS 1.3 handshake per host. No API to trust, no dashboard, no dependency, no install step. Node's TLS stack offers `X25519MLKEM768` first; if the peer picks it, the socket has no classical ECDH ephemeral key at all and the row reads `hybrid`. If the peer picks `X25519` or `prime256v1`, the row reads `classical-only`.
 
 ```console
-$ node voidly-verify.mjs voidly.ai github.com cloudflare.com
+$ npx github:EmperorMew/voidly-verify pq-tls voidly.ai github.com cloudflare.com
 
-voidly-verify  (openssl: OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026))
+HOST            TLS      KEX         PQ   CERT SIG      ISSUER                 EXP(D)  VERDICT
+voidly.ai       TLSv1.3  hybrid-kem  yes  ecdsa_sha384  Google Trust Services  59      hybrid
+github.com      TLSv1.3  X25519      no   ecdsa_sha384  Let's Encrypt          89      classical-only
+cloudflare.com  TLSv1.3  hybrid-kem  yes  ecdsa_sha256  Google Trust Services  35      hybrid
 
-HOST            VERDICT   NEGOTIATED GROUP      NOTE
-voidly.ai       PQ        X25519MLKEM768
-github.com      NO-PQ     X25519                classic X25519 only
-cloudflare.com  PQ        X25519MLKEM768
-
-2/3 negotiated X25519MLKEM768.
+3 hosts · 2 hybrid · 1 classical-only · 0 failed · scanned 2026-12-28T15:14:31Z · node v25.4.0 · schema voidly-pq-tls-readiness/v1
+One handshake per host, one vantage point, one date. A failure is a refusal, not proof.
+Dated public dataset: https://voidly.ai/pq-gaps · per-host brief: https://voidly.ai/pq-brief
 ```
 
-*Measured 2026-12-28 from a single vantage point. Your result may differ by edge, region, and the client groups you offer.*
+*Measured 2026-12-28 from one vantage point. Edges, regions and offered group lists differ, so your row may differ.*
 
 ## Run it
 
 ```console
-# straight from GitHub, no install, no dependencies
-npx github:EmperorMew/voidly-verify voidly.ai github.com cloudflare.com
+# no install — the same bytes served at voidly.ai
+curl -sS https://voidly.ai/voidly-verify.mjs | node --input-type=module - pq-tls github.com
 
-# or clone and run
-git clone https://github.com/EmperorMew/voidly-verify && cd voidly-verify
-node voidly-verify.mjs voidly.ai
+# or from this repo
+npx github:EmperorMew/voidly-verify pq-tls voidly.ai github.com cloudflare.com
+
+# machine-readable
+node voidly-verify.mjs pq-tls example.com mail.example.com --json > readiness.json
 ```
 
-## Why this exists
+Flags: `--json`, `--port <n>` (default 443), `--timeout <ms>` (default 8000), `--no-color` (or `NO_COLOR=1`).
 
-"Harvest now, decrypt later" doesn't need your future traffic — it only needs your today's traffic to have been captured on a classic key exchange. Hybrid `X25519MLKEM768` is the deployed standard for closing that gap on the key exchange itself. But "PQ-ready" is a claim, and claims should be checkable by a third party with one command.
+Exit codes: `0` every host negotiated a hybrid KEM · `2` at least one classical-only · `3` at least one failed handshake · `64` usage.
 
-Two things this tool deliberately does **not** do:
+**Runtime note:** the hybrid group has to be *offered* by your client. Node 24+ bundles OpenSSL 3.5, which offers `X25519MLKEM768` by default. On an older runtime the client never asks, every row reads `classical-only`, and that is a fact about your laptop — not about the server. Check with `node -p "process.versions.openssl"`.
 
-- It does **not** trust an API. It runs the handshake.
-- It does **not** conflate key exchange with signatures. Hybrid KEX protects the session key; **post-quantum signatures (ML-DSA/SLH-DSA) are still essentially undeployed** in public TLS. If a vendor says "fully post-quantum TLS", ask which half.
-
-## How it works
-
-1. `openssl s_client -connect host:443 -servername host -tls1_3 -groups X25519MLKEM768`
-2. Parse the negotiated group:
-   - hybrid/KEM → `Negotiated TLS1.3 group: X25519MLKEM768`
-   - classic ECDH → `Peer Temp Key: X25519, 253 bits`
-   - refused → `Negotiated TLS1.3 group: <NULL>` + `alert handshake failure` (alert 40)
-3. If the hybrid group was refused, re-probe with `-groups X25519` as a **liveness control** — so `NO-PQ` means "alive but no hybrid", and `DOWN` means "could not reach it at all".
-
-That distinction matters: a server that refuses an unknown group and a server that is simply offline both produce a failed handshake.
-
-## Verdicts
-
-| Verdict | Meaning |
-|---|---|
-| `PQ` | Hybrid `X25519MLKEM768` negotiated |
-| `NO-PQ` | Endpoint is alive (classic `X25519` works) but does not offer the hybrid group |
-| `DOWN` | DNS / TCP / timeout — no liveness proof either way |
-| `LOCAL-OPENSSL-OLD` | Your local OpenSSL cannot offer `X25519MLKEM768` (needs 3.5+) |
-
-## Exit codes
-
-| Code | Meaning |
-|---|---|
-| `0` | Every probed host negotiated hybrid PQ |
-| `1` | At least one host is `NO-PQ` |
-| `2` | Usage error / local OpenSSL missing |
-
-Drop it in CI to fail a build when a dependency's edge quietly drops the hybrid group:
+## Use it in CI
 
 ```yaml
-- run: node voidly-verify.mjs --quiet api.your-service.com
+- uses: EmperorMew/voidly-verify@main
+  with:
+    hosts: cloudflare.com github.com
+    fail-on-classical: 'false'
 ```
 
-## Usage
+The action sets `hybrid`, `classical` and `failed` outputs, writes the table into the job summary, and (with `fail-on-classical: 'true'`) fails the step if any endpoint stops negotiating the hybrid group.
 
-```console
-node voidly-verify.mjs <host> [host...]     # probe :443
-node voidly-verify.mjs --port 8443 host     # custom port (or host:8443)
-node voidly-verify.mjs --json host          # machine-readable
-node voidly-verify.mjs --timeout 6 host     # per-handshake timeout (s)
-node voidly-verify.mjs --quiet host         # exit code only
-```
+## What the columns mean
 
-Requires Node 18+ and `openssl` on `PATH` at **3.5 or newer** (`openssl version`).
+| Column | Meaning |
+|---|---|
+| `TLS` | Protocol version of the handshake |
+| `KEX` | Negotiated group: `hybrid-kem`, or the classical group name reported by the peer (`X25519`, `prime256v1`, …) |
+| `PQ` | `yes` when the negotiated group was a hybrid KEM |
+| `CERT SIG` | Signature algorithm the peer presented (`ecdsa_sha256`, `rsa_sha384`, …) — reported, **not judged** |
+| `ISSUER` / `EXP(D)` | Certificate issuer and days to expiry, straight from the presented chain |
+| `VERDICT` | `hybrid`, `classical-only`, or `failed` |
 
-## Limitations — read these
+The exact hybrid group name is not exposed by Node's TLS API, so the row says `hybrid-kem` rather than guessing between `X25519MLKEM768` and anything else.
 
-- **Key exchange only.** It does not check certificates, signature algorithms, or whether ML-DSA is offered.
-- **One vantage point, one handshake.** CDNs route by edge; a PQ edge in one region does not prove another.
-- **Client-side group list is pinned** to exactly one group, which is the point: it removes negotiation ambiguity at the cost of not measuring what a default browser would pick.
-- **`NO-PQ` is not a vulnerability report.** It means the hybrid group was not negotiated in this handshake, nothing more.
+## Limits — read these before you quote a row
 
-## Public data
+- **One handshake per host, one vantage point, one date.** A CDN edge, a region, or an offered-group list can change the answer. This is a probe, not a survey.
+- **A failed handshake is a refusal from this client, not a verdict on the peer.** Timeouts, DNS and local network problems land in the same bucket.
+- **Key exchange is one half of the problem.** Hybrid KEX protects the session key against harvest-now-decrypt-later. Post-quantum *signatures* (ML-DSA, SLH-DSA) are still rare in public TLS — the `CERT SIG` column is there so you can see that for yourself instead of taking a vendor's word for "post-quantum TLS".
+- **No trust in any API.** The handshake runs in your process against the real endpoint.
 
-A static scorecard of 82 public endpoints run with the same method: **68 negotiated hybrid PQ, 9 answered X25519 only, 5 could not complete a hybrid-only offer, 0 of 82 presented a post-quantum signature** — with a free re-scan request form:
+## The dated dataset
 
-→ <https://voidly.ai/pq-scorecard>
+Every host on this list was probed the same way and published with the date it was scanned:
 
-Built and maintained by [Voidly](https://voidly.ai/pricing?utm_source=voidly-verify-github&utm_campaign=voidly-verify-repo) — a post-quantum desktop VPN (triple-hybrid KEX, 2-hop routing, cancel anytime). The tool is standalone and useful whether or not you ever look at the VPN.
+- Dataset: https://voidly.ai/pq-gaps?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
+- A per-host brief, up to 10 of your own hostnames: https://voidly.ai/pq-brief?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
+- Voidly's own VPN (post-quantum desktop client, 2-hop routing, cancel anytime): https://voidly.ai/pricing?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
+
+`voidly-verify.mjs` in this repo is byte-identical to https://voidly.ai/voidly-verify.mjs. CI compares the SHA-256 on every run and fails if the two drift (`scripts/drift.mjs`).
 
 ## License
 
-MIT
+MIT — AI Analytics LLC. Probe whatever you like.

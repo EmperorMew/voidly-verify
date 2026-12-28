@@ -15,10 +15,26 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: OpenSSL version (needs 3.5+ for X25519MLKEM768)
-        run: openssl version
+          node-version: 24
+      - name: Client capability (needs OpenSSL 3.5+ for X25519MLKEM768)
+        run: |
+          node --version
+          node -p "process.versions.openssl"
+      - name: Drift check — repo copy must equal the file served at voidly.ai
+        run: node scripts/drift.mjs
       - name: Probe public endpoints (informational; always prints a table)
-        run: node voidly-verify.mjs voidly.ai github.com cloudflare.com gitlab.com || true
+        run: node voidly-verify.mjs pq-tls voidly.ai github.com cloudflare.com gitlab.com --no-color || true
       - name: Self-check on voidly.ai (fails if our own edge drops the hybrid group)
-        run: node voidly-verify.mjs voidly.ai
+        run: node voidly-verify.mjs pq-tls voidly.ai --no-color
+
+  action-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: verify
+        uses: ./
+        with:
+          hosts: voidly.ai cloudflare.com
+          fail-on-classical: 'true'
+      - name: Echo action outputs
+        run: echo "hybrid=${{ steps.verify.outputs.hybrid }} classical=${{ steps.verify.outputs.classical }} failed=${{ steps.verify.outputs.failed }}"

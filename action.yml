@@ -1,0 +1,82 @@
+name: 'Voidly PQ TLS verify'
+description: 'One real TLS 1.3 handshake per host — reports whether the negotiated key exchange is post-quantum (hybrid KEM).'
+author: 'AI Analytics LLC'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  hosts:
+    description: 'Space- or comma-separated hostnames to probe, e.g. "cloudflare.com github.com"'
+    required: true
+  port:
+    description: 'TCP port'
+    required: false
+    default: '443'
+  fail-on-classical:
+    description: 'Fail the step when any host is classical-only (exit 2)'
+    required: false
+    default: 'true'
+
+outputs:
+  json:
+    description: 'Compact voidly-pq-tls-readiness/v1 document'
+    value: ${{ steps.probe.outputs.json }}
+  hybrid:
+    description: 'Hosts that negotiated a hybrid KEM'
+    value: ${{ steps.probe.outputs.hybrid }}
+  classical:
+    description: 'Hosts that negotiated a classical group only'
+    value: ${{ steps.probe.outputs.classical }}
+  failed:
+    description: 'Hosts whose handshake failed'
+    value: ${{ steps.probe.outputs.failed }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+
+    - id: probe
+      shell: bash
+      env:
+        HOSTS: ${{ inputs.hosts }}
+        PORT: ${{ inputs.port }}
+        FAIL_ON_CLASSICAL: ${{ inputs.fail-on-classical }}
+      run: |
+        set +e
+        HOSTLIST=$(printf '%s' "$HOSTS" | tr ',' ' ')
+        OUT="$RUNNER_TEMP/voidly-verify.json"
+        node "$GITHUB_ACTION_PATH/voidly-verify.mjs" pq-tls $HOSTLIST --json --port "$PORT" > "$OUT"
+        code=$?
+        if [ "$code" = "64" ]; then exit 64; fi
+
+        node -e '
+          const fs = require("node:fs");
+          const doc = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          const rows = doc.rows || [];
+          const hybrid = rows.filter(r => r.pq === true).length;
+          const classical = rows.filter(r => r.pq === false && !r.err).length;
+          const failed = rows.filter(r => r.err).length;
+          const out = process.env.GITHUB_OUTPUT;
+          fs.appendFileSync(out, "json=" + JSON.stringify(doc) + "\n");
+          fs.appendFileSync(out, "hybrid=" + hybrid + "\n");
+          fs.appendFileSync(out, "classical=" + classical + "\n");
+          fs.appendFileSync(out, "failed=" + failed + "\n");
+          const summary = process.env.GITHUB_STEP_SUMMARY;
+          if (summary) {
+            fs.appendFileSync(summary, "### voidly-verify pq-tls\n\n");
+            fs.appendFileSync(summary, "hybrid **" + hybrid + "** · classical-only **" + classical + "** · failed **" + failed + "** · scanned " + doc.scanned_at + " · node " + doc.node + "\n\n");
+            fs.appendFileSync(summary, "| host | pq | kex | cert sig | issuer | days to expiry |\n|---|---|---|---|---|---|\n");
+            for (const r of rows) {
+              fs.appendFileSync(summary, "| " + r.host + " | " + (r.err ? "error" : (r.pq ? "yes" : "no")) + " | " + (r.kex || "-") + " | " + (r.sig || "-") + " | " + (r.issuer || "-") + " | " + (r.days_to_expiry == null ? "-" : r.days_to_expiry) + " |\n");
+            }
+            fs.appendFileSync(summary, "\nOne handshake per host, one vantage point, one date. A failure is a refusal, not proof.\n");
+          }
+        ' "$OUT"
+
+        if [ "$code" = "3" ]; then exit 3; fi
+        if [ "$code" = "2" ] && [ "$FAIL_ON_CLASSICAL" = "true" ]; then exit 2; fi
+        exit 0

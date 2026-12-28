@@ -1,168 +1,352 @@
 #!/usr/bin/env node
-/**
- * voidly-verify — does this endpoint actually negotiate post-quantum key exchange?
- *
- * Zero dependencies. Drives your local OpenSSL 3.5+ (via `openssl s_client`) to make a
- * REAL TLS 1.3 handshake restricted to the hybrid group X25519MLKEM768, then reads the
- * group OpenSSL reports it negotiated.
- *
- *   PQ      -> "Negotiated TLS1.3 group: X25519MLKEM768"
- *   NO-PQ   -> handshake failure / "<NULL>"  (server does not offer the hybrid group)
- *   DOWN    -> TCP connect failed (we also try a plain X25519 handshake to tell
- *              "no PQ" apart from "unreachable")
- *
- * MIT licensed. Public scorecard of 82 endpoints: https://voidly.ai/pq-scorecard
- *
- * Usage:
- *   voidly-verify voidly.ai github.com
- *   voidly-verify --json cloudflare.com
- *   voidly-verify --port 8443 host.internal
- *   voidly-verify --timeout 6 --quiet a.com b.com
- */
+// voidly-verify — one TLS 1.3 handshake per host, one vantage point, one date.
+//
+// Zero install, zero dependencies, Node >= 20 (OpenSSL 3.5 offers X25519MLKEM768
+// by default, so a plain TLS 1.3 handshake already asks the post-quantum question).
+//
+//   curl -sS https://voidly.ai/voidly-verify.mjs | node --input-type=module - pq-tls github.com
+//
+// Schema: voidly-pq-tls-readiness/v1  (same dataset as https://voidly.ai/pq-gaps)
+//
+// What it answers, honestly:
+//   * negotiated key exchange group — ECDH name (X25519, prime256v1, ...) means
+//     classical-only; an empty ephemeral key means the peer chose a KEM (hybrid).
+//   * TLS protocol version, cipher suite.
+//   * certificate signature algorithm (parsed from the DER, not guessed),
+//     issuer, expiry and days remaining.
+//   * a handshake that fails is a refusal, not proof of a broken stack — a load
+//     balancer, WAF or client-IP policy can sit in front of the peer.
+//
+// Exit codes: 0 = every host negotiated hybrid, 2 = at least one classical-only,
+//             3 = at least one handshake failed, 64 = bad usage.
 
-import { spawnSync } from 'node:child_process';
+import tls from "node:tls";
+import net from "node:net";
+import process from "node:process";
 
-const HYBRID = 'X25519MLKEM768';
-const CLASSIC = 'X25519';
+const SCHEMA = "voidly-pq-tls-readiness/v1";
+const VERSION = "1.0.0";
+const DATASET = "https://voidly.ai/pq-gaps";
+const FIX_URL = "https://voidly.ai/pq-brief";
 
-/**
- * OpenSSL reports the negotiated group in two different places:
- *   hybrid/KEM  -> "Negotiated TLS1.3 group: X25519MLKEM768"
- *   classic ECDH -> "Peer Temp Key: X25519, 253 bits"
- * A refused group prints "Negotiated TLS1.3 group: <NULL>" plus alert 40.
- */
-function parseGroup(text) {
-  const g1 = /Negotiated TLS1\.3 group:\s*([A-Za-z0-9_\-]+)/i.exec(text);
-  if (g1 && !/^<null>$/i.test(g1[1])) return g1[1];
-  const g2 = /(?:Peer|Server) Temp Key:\s*([A-Za-z0-9_\-]+)/i.exec(text);
-  return g2 ? g2[1] : null;
+const USAGE = [
+  "voidly-verify " + VERSION + "  schema " + SCHEMA,
+  "",
+  "USAGE",
+  "  voidly-verify pq-tls <host> [host...] [--json] [--port 443] [--timeout 8000]",
+  "  voidly-verify --help",
+  "",
+  "EXAMPLES",
+  "  curl -sS https://voidly.ai/voidly-verify.mjs | node --input-type=module - pq-tls github.com",
+  "  curl -sS https://voidly.ai/voidly-verify.mjs > voidly-verify.mjs",
+  "  node voidly-verify.mjs pq-tls example.com mail.example.com --json > readiness.json",
+  "",
+  "FLAGS",
+  "  --json            machine-readable voidly-pq-tls-readiness/v1 document on stdout",
+  "  --port <n>        TCP port (default 443)",
+  "  --timeout <ms>    per-host handshake timeout (default 8000)",
+  "  --no-color        plain output (also honoured via NO_COLOR=1)",
+  "",
+  "WHAT COUNTS AS POST-QUANTUM HERE",
+  "  Node's TLS stack offers X25519MLKEM768 first. If the peer picks it, the",
+  "  socket has no ECDH ephemeral key at all and the row is marked pq=true.",
+  "  If the peer picks a classical group, the ephemeral key is reported by name",
+  "  and the row is pq=false (classical-only). The exact hybrid group name is",
+  "  not exposed by Node's API, so the row reports kex=\"hybrid-kem\".",
+  "",
+  "LIMITS — read these before you quote a row",
+  "  * one handshake per host, one vantage point, one date. Networks differ.",
+  "  * a failed handshake is a refusal from this client, not a verdict on the peer.",
+  "  * this checks the key exchange only. Certificate signature algorithms are",
+  "    reported as they were presented, not judged.",
+  "",
+  "The dated public dataset: " + DATASET,
+  "A per-host brief (up to 10 of your own hostnames, $49): " + FIX_URL,
+].join("\n");
+
+// ---- DER helpers: read the certificate's own signature algorithm ------------
+function derElement(buf, off) {
+  if (off + 2 > buf.length) throw new Error("der: truncated");
+  const tag = buf[off];
+  let len = buf[off + 1];
+  let p = off + 2;
+  if (len & 0x80) {
+    const n = len & 0x7f;
+    if (n === 0 || n > 4) throw new Error("der: bad length");
+    len = 0;
+    for (let i = 0; i < n; i++) len = (len << 8) | buf[p + i];
+    p += n;
+  }
+  return { tag: tag, start: p, end: p + len, next: p + len };
 }
 
+function oidToString(bytes) {
+  if (!bytes.length) return "";
+  const parts = [Math.floor(bytes[0] / 40), bytes[0] % 40];
+  let acc = 0;
+  for (let i = 1; i < bytes.length; i++) {
+    acc = (acc << 7) | (bytes[i] & 0x7f);
+    if (!(bytes[i] & 0x80)) {
+      parts.push(acc);
+      acc = 0;
+    }
+  }
+  return parts.join(".");
+}
+
+const SIG_OIDS = {
+  "1.2.840.113549.1.1.10": "rsaPSS",
+  "1.2.840.113549.1.1.11": "rsa_sha256",
+  "1.2.840.113549.1.1.12": "rsa_sha384",
+  "1.2.840.113549.1.1.13": "rsa_sha512",
+  "1.2.840.10045.4.3.2": "ecdsa_sha256",
+  "1.2.840.10045.4.3.3": "ecdsa_sha384",
+  "1.2.840.10045.4.3.4": "ecdsa_sha512",
+  "1.3.101.112": "ed25519",
+  "1.3.101.113": "ed448",
+};
+
+function certSigAlg(raw) {
+  try {
+    const cert = derElement(raw, 0);
+    const tbs = derElement(raw, cert.start);
+    const algId = derElement(raw, tbs.next);
+    const oidEl = derElement(raw, algId.start);
+    const oid = oidToString(raw.subarray(oidEl.start, oidEl.end));
+    return SIG_OIDS[oid] || oid;
+  } catch (e) {
+    return null;
+  }
+}
+
+// ---- one handshake ---------------------------------------------------------
+function probe(host, opts) {
+  return new Promise(function (resolve) {
+    let settled = false;
+    let sock = null;
+    const done = function (row) {
+      if (settled) return;
+      settled = true;
+      try { if (sock) sock.destroy(); } catch (e) {}
+      resolve(row);
+    };
+    const hostname = host.replace(/^\[|\]$/g, "");
+    try {
+      sock = tls.connect({
+        host: hostname,
+        port: opts.port,
+        servername: net.isIP(hostname) ? undefined : hostname,
+        minVersion: "TLSv1.3",
+        ALPNProtocols: ["http/1.1"],
+        rejectUnauthorized: true,
+      });
+    } catch (e) {
+      return done(baseRow(host, null, e.code || e.message));
+    }
+    sock.setTimeout(opts.timeout, function () {
+      done(baseRow(host, null, "ETIMEDOUT"));
+    });
+    sock.on("error", function (e) {
+      done(baseRow(host, null, e.code || e.message));
+    });
+    sock.on("secureConnect", function () {
+      try {
+        const eph = sock.getEphemeralKeyInfo() || {};
+        const cert = sock.getPeerCertificate() || {};
+        const raw = cert.raw ? new Uint8Array(cert.raw) : null;
+        // A classical ECDH ephemeral key means the peer chose a classical group.
+        const classical = eph && eph.type === "ECDH";
+        const row = baseRow(host, {
+          pq: !classical,
+          kex: classical ? String(eph.name || "ecdh") : "hybrid-kem",
+          sig: raw ? certSigAlg(raw) : null,
+          protocol: sock.getProtocol(),
+          cipher: (sock.getCipher() || {}).name || null,
+          issuer: cert.issuer ? (cert.issuer.O || cert.issuer.CN || null) : null,
+          subject: cert.subject ? (cert.subject.CN || null) : null,
+          valid_to: cert.valid_to || null,
+          days_to_expiry: daysUntil(cert.valid_to),
+        }, null);
+        done(row);
+      } catch (e) {
+        done(baseRow(host, null, e.code || e.message));
+      }
+    });
+  });
+}
+
+function daysUntil(dateStr) {
+  if (!dateStr) return null;
+  const t = Date.parse(dateStr);
+  if (isNaN(t)) return null;
+  return Math.floor((t - Date.now()) / 86400000);
+}
+
+function baseRow(host, data, err) {
+  const d = data || {};
+  return {
+    host: host,
+    pq: d.pq === undefined ? null : d.pq,
+    kex: d.kex || null,
+    sig: d.sig || null,
+    protocol: d.protocol || null,
+    cipher: d.cipher || null,
+    issuer: d.issuer || null,
+    subject: d.subject || null,
+    valid_to: d.valid_to || null,
+    days_to_expiry: d.days_to_expiry === undefined ? null : d.days_to_expiry,
+    err: err || null,
+  };
+}
+
+// ---- rendering -------------------------------------------------------------
+const USE_COLOR = process.stdout.isTTY && !process.env.NO_COLOR;
+
+function paint(code, s) {
+  return USE_COLOR ? "\u001b[" + code + "m" + s + "\u001b[0m" : s;
+}
+
+function pad(s, n) {
+  const str = String(s === null || s === undefined ? "-" : s);
+  return str.length >= n ? str : str + " ".repeat(n - str.length);
+}
+
+function verdictOf(r) {
+  if (r.err) return "handshake-failed";
+  return r.pq ? "hybrid" : "classical-only";
+}
+
+function renderTable(rows, meta) {
+  const head = ["HOST", "TLS", "KEX", "PQ", "CERT SIG", "ISSUER", "EXP(D)", "VERDICT"];
+  const widths = [0, 0, 0, 0, 0, 0, 0, 0];
+  const cells = rows.map(function (r) {
+    const v = verdictOf(r);
+    const row = [
+      r.host,
+      r.protocol || "-",
+      r.kex || "-",
+      r.err ? "-" : (r.pq ? "yes" : "no"),
+      r.sig || "-",
+      r.issuer || "-",
+      r.days_to_expiry === null ? "-" : String(r.days_to_expiry),
+      r.err ? v + " (" + r.err + ")" : v,
+    ];
+    row.forEach(function (c, i) { widths[i] = Math.max(widths[i], String(c).length); });
+    return row;
+  });
+  head.forEach(function (h, i) { widths[i] = Math.max(widths[i], h.length); });
+
+  const lines = [];
+  lines.push(head.map(function (h, i) { return pad(h, widths[i]); }).join("  "));
+  cells.forEach(function (row, ri) {
+    const r = rows[ri];
+    const v = verdictOf(r);
+    const line = row.map(function (c, i) {
+      const s = pad(c, widths[i]);
+      if (i === 7) {
+        if (v === "hybrid") return paint("32", s);
+        if (v === "classical-only") return paint("31", s);
+        return paint("33", s);
+      }
+      return s;
+    }).join("  ");
+    lines.push(line);
+  });
+
+  const hybrid = rows.filter(function (r) { return !r.err && r.pq; }).length;
+  const classical = rows.filter(function (r) { return !r.err && !r.pq; }).length;
+  const failed = rows.filter(function (r) { return r.err; }).length;
+  lines.push("");
+  lines.push(rows.length + " host" + (rows.length === 1 ? "" : "s") + " \u00b7 " +
+    hybrid + " hybrid \u00b7 " + classical + " classical-only \u00b7 " + failed + " failed" +
+    " \u00b7 scanned " + meta.scanned_at + " \u00b7 node " + meta.node + " \u00b7 schema " + SCHEMA);
+  lines.push("One handshake per host, one vantage point, one date. A failure is a refusal, not proof.");
+  lines.push("Dated public dataset: " + DATASET + " \u00b7 per-host brief: " + FIX_URL);
+  return lines.join("\n");
+}
+
+// ---- args ------------------------------------------------------------------
 function parseArgs(argv) {
-  const out = { hosts: [], json: false, timeout: 8, port: 443, quiet: false, help: false };
+  const out = { cmd: null, hosts: [], json: false, port: 443, timeout: 8000, help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--json') out.json = true;
-    else if (a === '--quiet' || a === '-q') out.quiet = true;
-    else if (a === '--help' || a === '-h') out.help = true;
-    else if (a === '--timeout' || a === '-t') out.timeout = Number(argv[++i]) || out.timeout;
-    else if (a === '--port' || a === '-p') out.port = Number(argv[++i]) || out.port;
-    else if (a.startsWith('-')) throw new Error(`unknown flag: ${a}`);
+    if (a === "--help" || a === "-h") out.help = true;
+    else if (a === "--version" || a === "-v") out.version = true;
+    else if (a === "--json") out.json = true;
+    else if (a === "--no-color") process.env.NO_COLOR = "1";
+    else if (a === "--port") out.port = Number(argv[++i]);
+    else if (a.startsWith("--port=")) out.port = Number(a.slice(7));
+    else if (a === "--timeout") out.timeout = Number(argv[++i]);
+    else if (a.startsWith("--timeout=")) out.timeout = Number(a.slice(10));
+    else if (a.startsWith("-")) throw new Error("unknown flag: " + a);
+    else if (!out.cmd) out.cmd = a;
     else out.hosts.push(a);
   }
+  if (!Number.isFinite(out.port) || out.port < 1 || out.port > 65535) throw new Error("bad --port");
+  if (!Number.isFinite(out.timeout) || out.timeout < 500) throw new Error("bad --timeout");
   return out;
 }
 
-function opensslVersion() {
-  const r = spawnSync('openssl', ['version'], { encoding: 'utf8' });
-  if (r.error) return null;
-  const m = /^OpenSSL\s+(\d+)\.(\d+)\.(\d+)/.exec((r.stdout || '').trim());
-  if (!m) return { raw: (r.stdout || '').trim(), major: 0, minor: 0 };
-  return { raw: (r.stdout || '').trim(), major: +m[1], minor: +m[2], patch: +m[3] };
-}
-
-/** One TLS 1.3 handshake pinned to a single named group. */
-function handshake(host, port, group, timeout) {
-  const args = [
-    's_client', '-connect', `${host}:${port}`, '-servername', host,
-    '-tls1_3', '-groups', group,
-  ];
-  const r = spawnSync('openssl', args, {
-    input: '\n',
-    encoding: 'utf8',
-    timeout: timeout * 1000,
-    maxBuffer: 1 << 20,
-  });
-  const text = `${r.stdout || ''}\n${r.stderr || ''}`;
-  if (r.error && r.error.code === 'ETIMEDOUT') {
-    return { ok: false, kind: 'timeout', group: null, text };
+async function main(argv) {
+  let args;
+  try {
+    args = parseArgs(argv);
+  } catch (e) {
+    process.stderr.write("voidly-verify: " + e.message + "\n\n" + USAGE + "\n");
+    return 64;
   }
-  const negotiated = parseGroup(text);
-  const cipherM = /Cipher is\s+([A-Za-z0-9_()]+)/i.exec(text);
-  const cipher = cipherM ? cipherM[1] : null;
-  const handshakeEstablished = !!cipher && !/^\(none\)$/i.test(cipher);
-  const alert = /alert handshake failure|alert number 40/i.test(text);
-  const noShared = /no shared cipher|no suitable signature|no ciphers available/i.test(text);
-  const unknownGroup = /unknown group|invalid.*group|failed to set.*group/i.test(text);
-  const refused = /Connection refused/i.test(text);
-  const unres = /Could not resolve|Name or service not known|nodename/i.test(text);
-  const netDown = /connect:errno|Connection timed out|Network is unreachable/i.test(text);
-
-  if (unknownGroup) return { ok: false, kind: 'local-openssl-unsupported', group: null, text };
-  if (unres) return { ok: false, kind: 'dns', group: null, text };
-  if (refused) return { ok: false, kind: 'refused', group: null, text };
-  if (netDown) return { ok: false, kind: 'unreachable', group: null, text };
-  if (handshakeEstablished && negotiated) return { ok: true, kind: 'negotiated', group: negotiated, text };
-  if (alert || noShared) return { ok: false, kind: 'no-shared-group', group: null, text };
-  return { ok: false, kind: 'unknown-failure', group: null, text };
-}
-
-function classify(host, port, timeout) {
-  const pq = handshake(host, port, HYBRID, timeout);
-  if (pq.ok && pq.group && pq.group.toUpperCase().includes('MLKEM')) {
-    return { host, port, verdict: 'PQ', negotiated: pq.group };
+  if (args.version) {
+    process.stdout.write(VERSION + "\n");
+    return 0;
   }
-  if (pq.kind === 'local-openssl-unsupported') {
-    return { host, port, verdict: 'LOCAL-OPENSSL-OLD', negotiated: null, note: 'your openssl cannot offer X25519MLKEM768 (need 3.5+)' };
+  if (args.help || !args.cmd) {
+    process.stdout.write(USAGE + "\n");
+    return args.help ? 0 : 64;
   }
-  if (pq.kind === 'dns' || pq.kind === 'refused' || pq.kind === 'unreachable' || pq.kind === 'timeout') {
-    return { host, port, verdict: 'DOWN', negotiated: null, note: pq.kind };
+  if (args.cmd !== "pq-tls") {
+    process.stderr.write("voidly-verify: unknown command '" + args.cmd + "'\n\n" + USAGE + "\n");
+    return 64;
   }
-  // Hybrid was refused: is the endpoint alive at all on a classic group?
-  const base = handshake(host, port, CLASSIC, timeout);
-  if (base.ok) {
-    return { host, port, verdict: 'NO-PQ', negotiated: base.group, note: `classic ${base.group} only` };
-  }
-  return { host, port, verdict: 'DOWN', negotiated: null, note: `hybrid refused (${pq.kind}); classic probe also failed (${base.kind})` };
-}
-
-function main() {
-  let opts;
-  try { opts = parseArgs(process.argv.slice(2)); } catch (e) {
-    console.error(`voidly-verify: ${e.message}`);
-    process.exit(2);
-  }
-  if (opts.help || opts.hosts.length === 0) {
-    console.log('voidly-verify — real TLS 1.3 hybrid-PQ handshake probe (zero deps, needs OpenSSL 3.5+)\n');
-    console.log('  voidly-verify <host> [host...]        probe host:443');
-    console.log('  voidly-verify --port 8443 <host>      custom port');
-    console.log('  voidly-verify --json <host>           machine-readable');
-    console.log('  voidly-verify --timeout 6 <host>      per-handshake timeout (s)');
-    console.log('\nGroups tested: X25519MLKEM768 (hybrid PQ) with X25519 as the liveness control.');
-    console.log('Exit: 0 = all PQ, 1 = at least one NO-PQ, 2 = usage / infra error.');
-    process.exit(opts.help ? 0 : 2);
+  const hosts = args.hosts.map(function (h) { return h.replace(/^https?:\/\//, "").replace(/\/.*$/, ""); });
+  if (!hosts.length) {
+    process.stderr.write("voidly-verify: pq-tls needs at least one host\n\n" + USAGE + "\n");
+    return 64;
   }
 
-  const v = opensslVersion();
-  if (!v) {
-    console.error('voidly-verify: `openssl` not found on PATH. Install OpenSSL 3.5+ (macOS: brew install openssl@3).');
-    process.exit(2);
-  }
-
-  const results = opts.hosts.map((h) => {
-    const m = /^([^:]+):(\d+)$/.exec(h);
-    const host = m ? m[1] : h;
-    const port = m ? Number(m[2]) : opts.port;
-    return classify(host, port, opts.timeout);
-  });
-
-  if (opts.json) {
-    console.log(JSON.stringify({ tool: 'voidly-verify', openssl: v.raw, hybrid_group: HYBRID, checked_at: new Date().toISOString(), results }, null, 2));
-  } else if (!opts.quiet) {
-    console.log(`voidly-verify  (openssl: ${v.raw})\n`);
-    const w = Math.max(12, ...results.map((r) => r.host.length)) + 2;
-    console.log(`${'HOST'.padEnd(w)}${'VERDICT'.padEnd(10)}${'NEGOTIATED GROUP'.padEnd(22)}NOTE`);
-    for (const r of results) {
-      console.log(`${r.host.padEnd(w)}${r.verdict.padEnd(10)}${String(r.negotiated || '-').padEnd(22)}${r.note || ''}`);
+  const opts = { port: args.port, timeout: args.timeout };
+  const rows = [];
+  const POOL = 4;
+  let next = 0;
+  async function worker() {
+    while (next < hosts.length) {
+      const i = next++;
+      rows[i] = await probe(hosts[i], opts);
     }
-    const pq = results.filter((r) => r.verdict === 'PQ').length;
-    console.log(`\n${pq}/${results.length} negotiated ${HYBRID}.`);
-    console.log('Public scorecard of 82 endpoints + free re-scan: https://voidly.ai/pq-scorecard');
-    console.log('Post-quantum desktop VPN (triple-hybrid KEX, 2-hop): https://voidly.ai/pricing?utm_source=voidly-verify-cli&utm_campaign=github');
+  }
+  const workers = [];
+  for (let i = 0; i < Math.min(POOL, hosts.length); i++) workers.push(worker());
+  await Promise.all(workers);
+
+  const meta = {
+    schema: SCHEMA,
+    tool: "voidly-verify",
+    version: VERSION,
+    scanned_at: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+    node: process.version,
+    port: opts.port,
+    vantage: "single-host, single-vantage",
+  };
+
+  if (args.json) {
+    process.stdout.write(JSON.stringify(Object.assign({}, meta, { rows: rows }), null, 2) + "\n");
+  } else {
+    process.stdout.write(renderTable(rows, meta) + "\n");
   }
 
-  const anyNoPq = results.some((r) => r.verdict === 'NO-PQ');
-  process.exit(anyNoPq ? 1 : 0);
+  if (rows.some(function (r) { return r.err; })) return 3;
+  if (rows.some(function (r) { return !r.pq; })) return 2;
+  return 0;
 }
 
-main();
+const code = await main(process.argv.slice(2));
+process.exitCode = code;

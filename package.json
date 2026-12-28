@@ -1,19 +1,24 @@
 {
   "name": "voidly-verify",
-  "version": "0.1.0",
-  "description": "Does this endpoint actually negotiate post-quantum TLS? Real TLS 1.3 handshake probe pinned to X25519MLKEM768. Zero dependencies.",
+  "version": "1.0.0",
+  "description": "Does this endpoint actually negotiate a post-quantum key exchange? One real TLS 1.3 handshake per host. Zero dependencies.",
   "type": "module",
   "bin": {
     "voidly-verify": "./voidly-verify.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "files": [
     "voidly-verify.mjs",
+    "action.yml",
     "README.md",
     "LICENSE"
   ],
+  "scripts": {
+    "drift": "node scripts/drift.mjs",
+    "probe": "node voidly-verify.mjs pq-tls voidly.ai github.com cloudflare.com"
+  },
   "keywords": [
     "post-quantum",
     "pq",
@@ -23,7 +28,8 @@
     "tls1.3",
     "cryptography",
     "cli",
-    "harvest-now-decrypt-later"
+    "harvest-now-decrypt-later",
+    "github-action"
   ],
   "license": "MIT",
   "repository": {
