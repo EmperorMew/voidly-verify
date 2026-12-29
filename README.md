@@ -5,7 +5,7 @@
 One real TLS 1.3 handshake per host. No API to trust, no dashboard, no dependency, no install step. Node's TLS stack offers `X25519MLKEM768` first; if the peer picks it, the socket has no classical ECDH ephemeral key at all and the row reads `hybrid`. If the peer picks `X25519` or `prime256v1`, the row reads `classical-only`.
 
 ```console
-$ npx github:EmperorMew/voidly-verify pq-tls voidly.ai github.com cloudflare.com
+$ npx github:voidly-ai/voidly-verify pq-tls voidly.ai github.com cloudflare.com
 
 HOST            TLS      KEX         PQ   CERT SIG      ISSUER                 EXP(D)  VERDICT
 voidly.ai       TLSv1.3  hybrid-kem  yes  ecdsa_sha384  Google Trust Services  59      hybrid
@@ -26,7 +26,7 @@ Dated public dataset: https://voidly.ai/pq-gaps · per-host brief: https://voidl
 curl -sS https://voidly.ai/voidly-verify.mjs | node --input-type=module - pq-tls github.com
 
 # or from this repo
-npx github:EmperorMew/voidly-verify pq-tls voidly.ai github.com cloudflare.com
+npx github:voidly-ai/voidly-verify pq-tls voidly.ai github.com cloudflare.com
 
 # machine-readable
 node voidly-verify.mjs pq-tls example.com mail.example.com --json > readiness.json
@@ -41,7 +41,7 @@ Exit codes: `0` every host negotiated a hybrid KEM · `2` at least one classical
 ## Use it in CI
 
 ```yaml
-- uses: EmperorMew/voidly-verify@main
+- uses: voidly-ai/voidly-verify@v1
   with:
     hosts: cloudflare.com github.com
     fail-on-classical: 'false'
@@ -73,7 +73,9 @@ The exact hybrid group name is not exposed by Node's TLS API, so the row says `h
 
 Every host on this list was probed the same way and published with the date it was scanned:
 
+- Free instant audit of any host, no email: https://voidly.ai/pq-audit?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
 - Dataset: https://voidly.ai/pq-gaps?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
+- Scorecard (82 endpoints, dated): https://voidly.ai/pq-scorecard?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
 - A per-host brief, up to 10 of your own hostnames: https://voidly.ai/pq-brief?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
 - Voidly's own VPN (post-quantum desktop client, 2-hop routing, cancel anytime): https://voidly.ai/pricing?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
 
