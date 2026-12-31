@@ -25,9 +25,12 @@ import net from "node:net";
 import process from "node:process";
 
 const SCHEMA = "voidly-pq-tls-readiness/v1";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const DATASET = "https://voidly.ai/pq-gaps";
-const FIX_URL = "https://voidly.ai/pq-brief";
+const UTM = "utm_source=voidly_verify_cli&utm_medium=terminal";
+const FIX_URL = "https://voidly.ai/pq-brief?" + UTM + "&utm_campaign=brief_49";
+const RECEIPT_URL = "https://voidly.ai/pq-receipt?" + UTM + "&utm_campaign=receipt_9";
+const AUDIT_URL = "https://voidly.ai/pq-audit?" + UTM + "&utm_campaign=free_audit";
 
 const USAGE = [
   "voidly-verify " + VERSION + "  schema " + SCHEMA,
@@ -43,6 +46,7 @@ const USAGE = [
   "",
   "FLAGS",
   "  --json            machine-readable voidly-pq-tls-readiness/v1 document on stdout",
+  "  --markdown        paste-ready ticket for a GitHub issue, Jira comment or Slack thread",
   "  --port <n>        TCP port (default 443)",
   "  --timeout <ms>    per-host handshake timeout (default 8000)",
   "  --no-color        plain output (also honoured via NO_COLOR=1)",
@@ -262,17 +266,54 @@ function renderTable(rows, meta) {
     " \u00b7 scanned " + meta.scanned_at + " \u00b7 node " + meta.node + " \u00b7 schema " + SCHEMA);
   lines.push("One handshake per host, one vantage point, one date. A failure is a refusal, not proof.");
   lines.push("Dated public dataset: " + DATASET + " \u00b7 per-host brief: " + FIX_URL);
+  if (classical > 0) {
+    lines.push("");
+    lines.push("NEXT STEP \u2014 " + classical + " host" + (classical === 1 ? "" : "s") + " still classical-only:");
+    lines.push("  fix path, free:              " + AUDIT_URL);
+    lines.push("  dated PQ Deadline Receipt, $9, no account:  " + RECEIPT_URL);
+    lines.push("  paste-ready ticket for your issue tracker:   add --markdown");
+  }
   return lines.join("\n");
+}
+
+// ---- paste-ready ticket: the artefact people actually send to a colleague ------
+function renderMarkdown(rows, meta) {
+  const classical = rows.filter(function (r) { return !r.err && !r.pq; }).length;
+  const hybrid = rows.filter(function (r) { return !r.err && r.pq; }).length;
+  const failed = rows.filter(function (r) { return r.err; }).length;
+  const out = [];
+  out.push("### Post-quantum TLS readiness — " + hybrid + " hybrid, " + classical + " classical-only, " + failed + " failed");
+  out.push("");
+  out.push("| Host | Verdict | Key exchange | Cert signature | Cert expires |");
+  out.push("| --- | --- | --- | --- | --- |");
+  rows.forEach(function (r) {
+    if (r.err) { out.push("| " + r.host + " | handshake failed | — | — | — |"); return; }
+    out.push("| " + r.host + " | " + (r.pq ? "hybrid" : "classical-only") + " | " + r.kex + " | " +
+      (r.sig || "unknown") + " | " + (r.valid_to || "unknown") + " |");
+  });
+  out.push("");
+  out.push("Scanned " + meta.scanned_at + " by voidly-verify " + meta.version + " (schema " + meta.schema + ").");
+  out.push("One TLS 1.3 handshake per host, one vantage point, one date. A failure is a refusal, not proof.");
+  out.push("");
+  if (classical > 0) {
+    out.push("Still classical-only. One handshake, one vantage point, one date, so treat this row as a signal and not a verdict on the whole stack.");
+    out.push("- Free audit and fix path (no signup): " + AUDIT_URL);
+    out.push("- Dated PQ Deadline Receipt, $9, no account and no email: " + RECEIPT_URL);
+  } else {
+    out.push("Every host negotiated a hybrid KEM. Dated public dataset: " + DATASET);
+  }
+  return out.join("\n");
 }
 
 // ---- args ------------------------------------------------------------------
 function parseArgs(argv) {
-  const out = { cmd: null, hosts: [], json: false, port: 443, timeout: 8000, help: false };
+  const out = { cmd: null, hosts: [], json: false, markdown: false, port: 443, timeout: 8000, help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") out.help = true;
     else if (a === "--version" || a === "-v") out.version = true;
     else if (a === "--json") out.json = true;
+    else if (a === "--markdown") out.markdown = true;
     else if (a === "--no-color") process.env.NO_COLOR = "1";
     else if (a === "--port") out.port = Number(argv[++i]);
     else if (a.startsWith("--port=")) out.port = Number(a.slice(7));
@@ -339,6 +380,8 @@ async function main(argv) {
 
   if (args.json) {
     process.stdout.write(JSON.stringify(Object.assign({}, meta, { rows: rows }), null, 2) + "\n");
+  } else if (args.markdown) {
+    process.stdout.write(renderMarkdown(rows, meta) + "\n");
   } else {
     process.stdout.write(renderTable(rows, meta) + "\n");
   }
