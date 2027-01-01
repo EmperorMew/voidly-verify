@@ -81,6 +81,27 @@ Every host on this list was probed the same way and published with the date it w
 
 `voidly-verify.mjs` in this repo is byte-identical to https://voidly.ai/voidly-verify.mjs. CI compares the SHA-256 on every run and fails if the two drift (`scripts/drift.mjs`).
 
+## Put a dated badge in your README
+
+A scan you keep to yourself persuades nobody. `pq-badge.mjs` turns a `--json` run into an
+SVG badge that states the key-exchange group and the day it was measured, from one
+vantage point, and links to the free audit so anyone reading your repo can re-run the
+same handshake.
+
+```sh
+node voidly-verify.mjs pq-tls yourdomain.com --json > readiness.json
+node pq-badge.mjs readiness.json --out badges --markdown
+```
+
+Paste the printed snippet:
+
+```md
+[![pq key exchange: hybrid (measured 2027-01-01)](badges/pq-kex-yourdomain.com.svg)](https://voidly.ai/pq-audit?utm_source=pq_badge&utm_medium=readme&utm_campaign=yourdomain.com)
+```
+
+A badge is a date, not a promise — and not a certificate. Re-run it when your certificate
+or your vendor changes, and delete the badge if the row stops being true.
+
 ## License
 
 MIT — AI Analytics LLC. Probe whatever you like.
