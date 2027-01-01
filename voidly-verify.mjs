@@ -61,8 +61,9 @@ const USAGE = [
   "LIMITS — read these before you quote a row",
   "  * one handshake per host, one vantage point, one date. Networks differ.",
   "  * a failed handshake is a refusal from this client, not a verdict on the peer.",
-  "  * this checks the key exchange only. Certificate signature algorithms are",
-  "    reported as they were presented, not judged.",
+  "  * the Paradox line is one comparison, not a certification: a hybrid key",
+  "    exchange protects the session key, while a classical certificate",
+  "    signature is a separate exposure (a forged cert, not a broken handshake).",
   "",
   "The dated public dataset: " + DATASET,
   "A per-host brief (up to 10 of your own hostnames, $49): " + FIX_URL,
@@ -109,6 +110,17 @@ const SIG_OIDS = {
   "1.3.101.112": "ed25519",
   "1.3.101.113": "ed448",
 };
+
+// Post-quantum signature algorithms Node does not name yet. ML-DSA and SLH-DSA
+// live under 2.16.840.1.101.3.4.3.*, Falcon under 1.3.9999.*; a peer that
+// presents one of those is NOT classical and must never be counted as a paradox.
+function isPqSig(name) {
+  if (!name) return false;
+  if (/ml-?dsa|slh-?dsa|falcon|dilithium|sphincs/i.test(name)) return true;
+  if (/^2\.16\.840\.1\.101\.3\.4\.3\./.test(name)) return true;
+  if (/^1\.3\.9999\./.test(name)) return true;
+  return false;
+}
 
 function certSigAlg(raw) {
   try {
@@ -267,11 +279,24 @@ function renderTable(rows, meta) {
   lines.push("One handshake per host, one vantage point, one date. A failure is a refusal, not proof.");
   lines.push("Dated public dataset: " + DATASET + " \u00b7 per-host brief: " + FIX_URL);
   if (classical > 0) {
-    lines.push("");
-    lines.push("NEXT STEP \u2014 " + classical + " host" + (classical === 1 ? "" : "s") + " still classical-only:");
-    lines.push("  fix path, free:              " + AUDIT_URL);
-    lines.push("  dated PQ Deadline Receipt, $9, no account:  " + RECEIPT_URL);
-    lines.push("  paste-ready ticket for your issue tracker:   add --markdown");
+    lines.push("Classical-only peer found (" + classical + " host" + (classical === 1 ? "" : "s") + "). Fix path \u2014 dated baseline plus a ranked three-step plan, $29 one-time: " +
+      "https://voidly.ai/pq-fix?utm_source=voidly-verify&utm_medium=cli&utm_campaign=shield29#shield");
+    lines.push("  free audit: " + AUDIT_URL + " \u00b7 dated $9 receipt, no account: " + RECEIPT_URL + " \u00b7 paste-ready ticket: add --markdown");
+  }
+  // The P-256 Paradox: hybrid key exchange, classical certificate signature.
+  // This is the one thing the free row does not explain by itself, and it is
+  // the exact line the procurement form does not ask about.
+  const paradoxRows = rows.filter(function (r) {
+    return !r.err && r.pq && r.sig && !isPqSig(r.sig);
+  });
+  if (paradoxRows.length > 0) {
+    const sigs = [];
+    paradoxRows.forEach(function (r) { if (sigs.indexOf(r.sig) === -1) sigs.push(r.sig); });
+    lines.push("Paradox: " + paradoxRows.length + " of " + hybrid + " hybrid host" + (hybrid === 1 ? "" : "s") +
+      (paradoxRows.length === 1 ? " still signs" : " still sign") +
+      " the certificate classically (" + sigs.join(", ") + ") \u2014 the session key is post-quantum, the certificate is not." +
+      " What that does and does not expose, plus the ranked fix, $29 one-time: " +
+      "https://voidly.ai/pq-fix?utm_source=voidly-verify&utm_medium=cli&utm_campaign=hybrid_classical_sig#shield");
   }
   return lines.join("\n");
 }
@@ -282,23 +307,35 @@ function renderMarkdown(rows, meta) {
   const hybrid = rows.filter(function (r) { return !r.err && r.pq; }).length;
   const failed = rows.filter(function (r) { return r.err; }).length;
   const out = [];
-  out.push("### Post-quantum TLS readiness — " + hybrid + " hybrid, " + classical + " classical-only, " + failed + " failed");
+  out.push("### Post-quantum TLS readiness \u2014 " + hybrid + " hybrid, " + classical + " classical-only, " + failed + " failed");
   out.push("");
   out.push("| Host | Verdict | Key exchange | Cert signature | Cert expires |");
   out.push("| --- | --- | --- | --- | --- |");
   rows.forEach(function (r) {
-    if (r.err) { out.push("| " + r.host + " | handshake failed | — | — | — |"); return; }
+    if (r.err) { out.push("| " + r.host + " | handshake failed | \u2014 | \u2014 | \u2014 |"); return; }
     out.push("| " + r.host + " | " + (r.pq ? "hybrid" : "classical-only") + " | " + r.kex + " | " +
       (r.sig || "unknown") + " | " + (r.valid_to || "unknown") + " |");
   });
   out.push("");
   out.push("Scanned " + meta.scanned_at + " by voidly-verify " + meta.version + " (schema " + meta.schema + ").");
   out.push("One TLS 1.3 handshake per host, one vantage point, one date. A failure is a refusal, not proof.");
+  const paradoxRows = rows.filter(function (r) { return !r.err && r.pq && r.sig && !isPqSig(r.sig); });
+  if (paradoxRows.length > 0) {
+    const sigs = [];
+    paradoxRows.forEach(function (r) { if (sigs.indexOf(r.sig) === -1) sigs.push(r.sig); });
+    out.push("");
+    out.push("Paradox: " + paradoxRows.length + " of " + hybrid + " hybrid host" + (hybrid === 1 ? "" : "s") +
+      (paradoxRows.length === 1 ? " still signs" : " still sign") +
+      " the certificate classically (" + sigs.join(", ") + ") \u2014 the session key is post-quantum, the certificate is not.");
+  }
   out.push("");
   if (classical > 0) {
     out.push("Still classical-only. One handshake, one vantage point, one date, so treat this row as a signal and not a verdict on the whole stack.");
     out.push("- Free audit and fix path (no signup): " + AUDIT_URL);
     out.push("- Dated PQ Deadline Receipt, $9, no account and no email: " + RECEIPT_URL);
+  } else if (failed > 0) {
+    out.push("No classical-only host answered. " + failed + " handshake" + (failed === 1 ? "" : "s") +
+      " failed from this vantage point \u2014 a refusal, not proof. Dated public dataset: " + DATASET);
   } else {
     out.push("Every host negotiated a hybrid KEM. Dated public dataset: " + DATASET);
   }
