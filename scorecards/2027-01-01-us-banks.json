@@ -1,0 +1,214 @@
+{
+  "schema": "voidly-pq-tls-readiness/v1",
+  "scanned_at": "2027-01-01T12:00:23Z",
+  "probe": "openssl s_client -tls1_3 -groups X25519MLKEM768:X25519",
+  "vantage": "single host, single point in time",
+  "hosts_total": 25,
+  "pq_hybrid_ok": 18,
+  "pq_hybrid_absent": 3,
+  "probe_errors": 4,
+  "duration_sec": 1.7,
+  "results": [
+    {
+      "host": "53.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "americanexpress.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "bankofamerica.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "ecdsa_secp384r1_sha384",
+      "error": null
+    },
+    {
+      "host": "bny.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "ecdsa_secp256r1_sha256",
+      "error": null
+    },
+    {
+      "host": "capitalone.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "ecdsa_secp256r1_sha256",
+      "error": null
+    },
+    {
+      "host": "chase.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "citizensbank.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "discover.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "goldmansachs.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "huntington.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "ecdsa_secp384r1_sha384",
+      "error": null
+    },
+    {
+      "host": "jpmorgan.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "key.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "mtb.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "pnc.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "regions.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "td.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "truist.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "ecdsa_secp256r1_sha256",
+      "error": null
+    },
+    {
+      "host": "wellsfargo.com",
+      "pq_kex": true,
+      "group": "X25519MLKEM768",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "ally.com",
+      "pq_kex": false,
+      "group": null,
+      "tls_version": null,
+      "sig_alg": null,
+      "error": "handshake_failure"
+    },
+    {
+      "host": "citi.com",
+      "pq_kex": false,
+      "group": null,
+      "tls_version": null,
+      "sig_alg": null,
+      "error": "tls_alert"
+    },
+    {
+      "host": "morganstanley.com",
+      "pq_kex": false,
+      "group": null,
+      "tls_version": null,
+      "sig_alg": null,
+      "error": "tls_alert"
+    },
+    {
+      "host": "northerntrust.com",
+      "pq_kex": false,
+      "group": "X25519",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "schwab.com",
+      "pq_kex": false,
+      "group": "X25519",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    },
+    {
+      "host": "statestreet.com",
+      "pq_kex": false,
+      "group": null,
+      "tls_version": null,
+      "sig_alg": null,
+      "error": "handshake_failure"
+    },
+    {
+      "host": "usbank.com",
+      "pq_kex": false,
+      "group": "X25519",
+      "tls_version": "TLSv1.3",
+      "sig_alg": "rsa_pss_rsae_sha256",
+      "error": null
+    }
+  ]
+}
+
