@@ -77,7 +77,8 @@ Every host on this list was probed the same way and published with the date it w
 - Dataset: https://voidly.ai/pq-gaps?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
 - Scorecard (82 endpoints, dated): https://voidly.ai/pq-scorecard?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
 - A per-host brief, up to 10 of your own hostnames: https://voidly.ai/pq-brief?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
-- Voidly's own VPN (post-quantum desktop client, 2-hop routing, cancel anytime): https://voidly.ai/pricing?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
+- Voidly's own VPN (post-quantum desktop client, 2-hop routing, cancel anytime): https://voidly.ai/pricing?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify#vpn
+- **First month of Voidly VPN Pro is $1** with code `PROOF1` at checkout, then $12/mo. 14-day full refund on the first payment, cancel anytime: https://voidly.ai/pricing?utm_source=github&utm_medium=repo&utm_campaign=proof1#vpn
 
 `voidly-verify.mjs` in this repo is byte-identical to https://voidly.ai/voidly-verify.mjs. CI compares the SHA-256 on every run and fails if the two drift (`scripts/drift.mjs`).
 
