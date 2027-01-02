@@ -25,13 +25,14 @@ import net from "node:net";
 import process from "node:process";
 
 const SCHEMA = "voidly-pq-tls-readiness/v1";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const DATASET = "https://voidly.ai/pq-gaps";
 const UTM = "utm_source=voidly_verify_cli&utm_medium=terminal";
 const FIX_URL = "https://voidly.ai/pq-brief?" + UTM + "&utm_campaign=brief_49";
 const RECEIPT_URL = "https://voidly.ai/pq-receipt?" + UTM + "&utm_campaign=receipt_9";
 const AUDIT_URL = "https://voidly.ai/pq-audit?" + UTM + "&utm_campaign=free_audit";
 const WATCH_URL = "https://buy.stripe.com/eVq7sKfoZaEs7W26vxgfu1p?utm_source=voidly_verify_cli&utm_medium=terminal&utm_campaign=pq_watch_149";
+const CONSULTANT_URL = "https://buy.stripe.com/4gM4gy2CddQE4JQaLNgfu1s";
 
 const USAGE = [
   "voidly-verify " + VERSION + "  schema " + SCHEMA,
@@ -283,6 +284,7 @@ function renderTable(rows, meta) {
   lines.push("One handshake per host, one vantage point, one date. A failure is a refusal, not proof.");
   lines.push("Dated public dataset: " + DATASET + " \u00b7 per-host brief: " + FIX_URL);
   lines.push("A scan is a snapshot. PQ Watch re-scans up to 5 of your hostnames 30 days later and sends the dated diff memo, $149 one-time (refund if the re-scan is missed): " + WATCH_URL);
+  lines.push("Watching one client for a consultant or MSP: PQ Watch Consultant, $49/mo (founding 5, locked 12 months), monthly cited brief + CLI run: " + CONSULTANT_URL);
   if (classical > 0) {
     lines.push("Classical-only peer found (" + classical + " host" + (classical === 1 ? "" : "s") + "). Fix path \u2014 dated baseline plus a ranked three-step plan, $29 one-time: " +
       "https://voidly.ai/pq-fix?utm_source=voidly-verify&utm_medium=cli&utm_campaign=shield29#shield");
@@ -359,6 +361,7 @@ function renderReport(rows, meta) {
   out.push("  Refund in full if the 30-day re-scan is not delivered within 31 days.");
   out.push("  Scope is the public TLS edge only: key exchange group and leaf signature algorithm.");
   out.push("  Buy: " + WATCH_URL);
+  out.push("  Consultant/MSP watching one client domain: PQ Watch Consultant, $49/mo (founding 5, locked 12 months): " + CONSULTANT_URL);
   if (classical === 0 && hybrid > 0) {
     out.push("  Every host answered hybrid today \u2014 that is a snapshot. A load balancer,");
     out.push("  a certificate renewal or a vendor flip can change it before your next review.");

@@ -122,3 +122,17 @@ or your vendor changes, and delete the badge if the row stops being true.
 ## License
 
 MIT — AI Analytics LLC. Probe whatever you like.
+
+## Watching one client (consultant / MSP lane)
+
+If you run PQ reviews for clients, the $149 one-time re-scan is per engagement. The
+monthly lane is **PQ Watch Consultant — $49/mo** (founding 5, locked 12 months, then
+$99/mo): one client domain kept current with a dated monthly brief citing the Atlas
+record, the `voidly-verify` run behind it, and the same refund-on-miss rule.
+
+Buy: https://buy.stripe.com/4gM4gy2CddQE4JQaLNgfu1s (`plink_1UtUMVAeMXxhZbx2NMrTtPF1`,
+`price_1UtUMTAeMXxhZbx2qs1YOkgN`, $49.00 USD/month). Checkout asks for the client
+domain, then redirects to https://voidly.ai/pq-audit?consultant=1.
+
+Scope stays the public TLS edge only: key exchange group and leaf signature algorithm.
+A hybrid KEX row does not prove a vendor's internal PKI is post-quantum.
