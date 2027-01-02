@@ -1,0 +1,102 @@
+{
+  "schema": "voidly-pq-tls-readiness/v1",
+  "tool": "voidly-verify",
+  "version": "1.1.0",
+  "scanned_at": "2027-01-02T11:08:53Z",
+  "node": "v24.15.0",
+  "port": 443,
+  "vantage": "single-host, single-vantage",
+  "rows": [
+    {
+      "host": "www.hotspotshield.com",
+      "pq": false,
+      "kex": "X25519",
+      "sig": "rsa_sha256",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_128_GCM_SHA256",
+      "issuer": "Amazon",
+      "subject": "hotspotshield.com",
+      "valid_to": "Apr  8 23:59:59 2027 GMT",
+      "days_to_expiry": 96,
+      "err": null
+    },
+    {
+      "host": "surfshark.com",
+      "pq": true,
+      "kex": "hybrid-kem",
+      "sig": "ecdsa_sha256",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "issuer": "Google Trust Services",
+      "subject": "surfshark.com",
+      "valid_to": "Feb 12 01:25:07 2027 GMT",
+      "days_to_expiry": 40,
+      "err": null
+    },
+    {
+      "host": "windscribe.com",
+      "pq": true,
+      "kex": "hybrid-kem",
+      "sig": "ecdsa_sha256",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "issuer": "Google Trust Services",
+      "subject": "windscribe.com",
+      "valid_to": "Feb  7 23:48:26 2027 GMT",
+      "days_to_expiry": 36,
+      "err": null
+    },
+    {
+      "host": "hide.me",
+      "pq": true,
+      "kex": "hybrid-kem",
+      "sig": "ecdsa_sha256",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "issuer": "Google Trust Services",
+      "subject": "hide.me",
+      "valid_to": "Feb 22 14:01:16 2027 GMT",
+      "days_to_expiry": 51,
+      "err": null
+    },
+    {
+      "host": "privatevpn.com",
+      "pq": true,
+      "kex": "hybrid-kem",
+      "sig": "ecdsa_sha256",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "issuer": "Google Trust Services",
+      "subject": "privatevpn.com",
+      "valid_to": "Feb  6 01:50:36 2027 GMT",
+      "days_to_expiry": 34,
+      "err": null
+    },
+    {
+      "host": "protonvpn.com",
+      "pq": true,
+      "kex": "hybrid-kem",
+      "sig": "rsa_sha256",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "issuer": "Let's Encrypt",
+      "subject": "protonmail.com",
+      "valid_to": "Mar 13 13:13:14 2027 GMT",
+      "days_to_expiry": 70,
+      "err": null
+    },
+    {
+      "host": "nordvpn.com",
+      "pq": true,
+      "kex": "hybrid-kem",
+      "sig": "rsa_sha256",
+      "protocol": "TLSv1.3",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "issuer": "Sectigo Limited",
+      "subject": "*.nordvpn.com",
+      "valid_to": "May  5 23:59:59 2027 GMT",
+      "days_to_expiry": 123,
+      "err": null
+    }
+  ]
+}
