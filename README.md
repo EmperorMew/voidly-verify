@@ -77,10 +77,26 @@ Every host on this list was probed the same way and published with the date it w
 - Dataset: https://voidly.ai/pq-gaps?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
 - Scorecard (82 endpoints, dated): https://voidly.ai/pq-scorecard?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
 - A per-host brief, up to 10 of your own hostnames: https://voidly.ai/pq-brief?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify
+- **Voidly PQ Watch, $149 one-time:** up to 5 of your own hostnames re-scanned 30 days later, with a one-page diff memo. Refund in full if the re-scan is missed: https://buy.stripe.com/eVq7sKfoZaEs7W26vxgfu1p?utm_source=github&utm_medium=repo&utm_campaign=pq_watch_149
 - Voidly's own VPN (post-quantum desktop client, 2-hop routing, cancel anytime): https://voidly.ai/pricing?utm_source=github&utm_medium=repo&utm_campaign=voidly-verify#vpn
 - **First month of Voidly VPN Pro is $1** with code `PROOF1` at checkout, then $12/mo. 14-day full refund on the first payment, cancel anytime: https://voidly.ai/pricing?utm_source=github&utm_medium=repo&utm_campaign=proof1#vpn
 
 `voidly-verify.mjs` in this repo is byte-identical to https://voidly.ai/voidly-verify.mjs. CI compares the SHA-256 on every run and fails if the two drift (`scripts/drift.mjs`).
+
+## Watch the edge, don't just sample it
+
+A scan is a snapshot. Load balancers change, certificates renew, and a vendor can quietly
+flip a group back to classical after the date on your receipt. `--report` prints the table
+plus the continuity line, and Voidly PQ Watch ($149 one-time) re-scans up to 5 of your own
+hostnames 30 days later with the same engine and sends a one-page diff memo — refund in full
+if the 30-day re-scan is not delivered within 31 days.
+
+```sh
+node voidly-verify.mjs pq-tls yourdomain.com api.yourdomain.com --report
+```
+
+Scope stays honest: public TLS edge only (key exchange group + leaf signature algorithm).
+A hybrid KEX row does not prove the vendor's internal PKI or signing pipeline is post-quantum.
 
 ## Put a dated badge in your README
 

@@ -25,18 +25,19 @@ import net from "node:net";
 import process from "node:process";
 
 const SCHEMA = "voidly-pq-tls-readiness/v1";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const DATASET = "https://voidly.ai/pq-gaps";
 const UTM = "utm_source=voidly_verify_cli&utm_medium=terminal";
 const FIX_URL = "https://voidly.ai/pq-brief?" + UTM + "&utm_campaign=brief_49";
 const RECEIPT_URL = "https://voidly.ai/pq-receipt?" + UTM + "&utm_campaign=receipt_9";
 const AUDIT_URL = "https://voidly.ai/pq-audit?" + UTM + "&utm_campaign=free_audit";
+const WATCH_URL = "https://buy.stripe.com/eVq7sKfoZaEs7W26vxgfu1p?utm_source=voidly_verify_cli&utm_medium=terminal&utm_campaign=pq_watch_149";
 
 const USAGE = [
   "voidly-verify " + VERSION + "  schema " + SCHEMA,
   "",
   "USAGE",
-  "  voidly-verify pq-tls <host> [host...] [--json] [--port 443] [--timeout 8000]",
+  "  voidly-verify pq-tls <host> [host...] [--json] [--markdown] [--report] [--port 443] [--timeout 8000]",
   "  voidly-verify --help",
   "",
   "EXAMPLES",
@@ -47,6 +48,8 @@ const USAGE = [
   "FLAGS",
   "  --json            machine-readable voidly-pq-tls-readiness/v1 document on stdout",
   "  --markdown        paste-ready ticket for a GitHub issue, Jira comment or Slack thread",
+  "  --report          table plus the dated continuity line: a 30-day re-scan of up to",
+  "                    5 of your own hostnames with a one-page diff memo ($149 one-time)",
   "  --port <n>        TCP port (default 443)",
   "  --timeout <ms>    per-host handshake timeout (default 8000)",
   "  --no-color        plain output (also honoured via NO_COLOR=1)",
@@ -67,6 +70,7 @@ const USAGE = [
   "",
   "The dated public dataset: " + DATASET,
   "A per-host brief (up to 10 of your own hostnames, $49): " + FIX_URL,
+  "A 30-day re-scan of up to 5 hostnames with a diff memo ($149): " + WATCH_URL,
 ].join("\n");
 
 // ---- DER helpers: read the certificate's own signature algorithm ------------
@@ -278,6 +282,7 @@ function renderTable(rows, meta) {
     " \u00b7 scanned " + meta.scanned_at + " \u00b7 node " + meta.node + " \u00b7 schema " + SCHEMA);
   lines.push("One handshake per host, one vantage point, one date. A failure is a refusal, not proof.");
   lines.push("Dated public dataset: " + DATASET + " \u00b7 per-host brief: " + FIX_URL);
+  lines.push("A scan is a snapshot. PQ Watch re-scans up to 5 of your hostnames 30 days later and sends the dated diff memo, $149 one-time (refund if the re-scan is missed): " + WATCH_URL);
   if (classical > 0) {
     lines.push("Classical-only peer found (" + classical + " host" + (classical === 1 ? "" : "s") + "). Fix path \u2014 dated baseline plus a ranked three-step plan, $29 one-time: " +
       "https://voidly.ai/pq-fix?utm_source=voidly-verify&utm_medium=cli&utm_campaign=shield29#shield");
@@ -342,15 +347,35 @@ function renderMarkdown(rows, meta) {
   return out.join("\n");
 }
 
+// ---- --report: the table plus the one continuity offer, nothing else --------
+function renderReport(rows, meta) {
+  const table = renderTable(rows, meta);
+  const hybrid = rows.filter(function (r) { return !r.err && r.pq; }).length;
+  const classical = rows.filter(function (r) { return !r.err && !r.pq; }).length;
+  const out = [table, ""];
+  out.push("VOIDLY PQ WATCH \u2014 30-day edge re-scan, $149 one-time");
+  out.push("  Today: up to 5 of your own public hostnames scanned with this same engine.");
+  out.push("  Day 30: the same 5 hostnames scanned again, plus a one-page diff memo.");
+  out.push("  Refund in full if the 30-day re-scan is not delivered within 31 days.");
+  out.push("  Scope is the public TLS edge only: key exchange group and leaf signature algorithm.");
+  out.push("  Buy: " + WATCH_URL);
+  if (classical === 0 && hybrid > 0) {
+    out.push("  Every host answered hybrid today \u2014 that is a snapshot. A load balancer,");
+    out.push("  a certificate renewal or a vendor flip can change it before your next review.");
+  }
+  return out.join("\n");
+}
+
 // ---- args ------------------------------------------------------------------
 function parseArgs(argv) {
-  const out = { cmd: null, hosts: [], json: false, markdown: false, port: 443, timeout: 8000, help: false };
+  const out = { cmd: null, hosts: [], json: false, markdown: false, report: false, port: 443, timeout: 8000, help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") out.help = true;
     else if (a === "--version" || a === "-v") out.version = true;
     else if (a === "--json") out.json = true;
     else if (a === "--markdown") out.markdown = true;
+    else if (a === "--report") out.report = true;
     else if (a === "--no-color") process.env.NO_COLOR = "1";
     else if (a === "--port") out.port = Number(argv[++i]);
     else if (a.startsWith("--port=")) out.port = Number(a.slice(7));
@@ -419,6 +444,8 @@ async function main(argv) {
     process.stdout.write(JSON.stringify(Object.assign({}, meta, { rows: rows }), null, 2) + "\n");
   } else if (args.markdown) {
     process.stdout.write(renderMarkdown(rows, meta) + "\n");
+  } else if (args.report) {
+    process.stdout.write(renderReport(rows, meta) + "\n");
   } else {
     process.stdout.write(renderTable(rows, meta) + "\n");
   }
