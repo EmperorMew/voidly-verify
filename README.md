@@ -19,6 +19,8 @@ Dated public dataset: https://voidly.ai/pq-gaps · per-host brief: https://voidl
 
 *Measured 2026-12-28 from one vantage point. Edges, regions and offered group lists differ, so your row may differ.*
 
+**After the row, if it needs a record:** free audit at https://voidly.ai/pq-audit · dated $9 receipt · $29 Shield baseline · **$19/mo PQ Watch Solo** (monthly re-scan of up to 3 of your own hostnames) · $49/mo Consultant (client work) · $149 one-time re-scan. Every rung is one handshake from one vantage point, refunded if a re-scan is missed.
+
 ## Run it
 
 ```console
@@ -136,3 +138,15 @@ domain, then redirects to https://voidly.ai/pq-audit?consultant=1.
 
 Scope stays the public TLS edge only: key exchange group and leaf signature algorithm.
 A hybrid KEX row does not prove a vendor's internal PKI is post-quantum.
+
+## Watching your own endpoints monthly (solo lane)
+
+The $149 PQ Watch is a one-time 30-day re-scan. If you want the same dated brief every
+month for your own endpoints, the monthly lane is **PQ Watch Solo — $19/mo**: up to 3
+hostnames re-scanned monthly, a dated diff brief citing the Atlas record and the
+`voidly-verify` run behind it, refunded for any month not delivered, cancel anytime via
+the Stripe Billing Portal link in the receipt email.
+
+Buy: https://buy.stripe.com/fZueVc6St7sgb8eaLNgfu1t (`plink_1UtVMPAeMXxhZbx2Um0xN3gD`,
+`price_1UtVMMAeMXxhZbx2Hd0zIoOy`, $19.00 USD/month). Checkout asks for the primary domain
+to watch, then redirects to https://voidly.ai/pq-audit?watch=solo.

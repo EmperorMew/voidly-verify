@@ -25,7 +25,7 @@ import net from "node:net";
 import process from "node:process";
 
 const SCHEMA = "voidly-pq-tls-readiness/v1";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const DATASET = "https://voidly.ai/pq-gaps";
 const UTM = "utm_source=voidly_verify_cli&utm_medium=terminal";
 const FIX_URL = "https://voidly.ai/pq-brief?" + UTM + "&utm_campaign=brief_49";
@@ -33,6 +33,7 @@ const RECEIPT_URL = "https://voidly.ai/pq-receipt?" + UTM + "&utm_campaign=recei
 const AUDIT_URL = "https://voidly.ai/pq-audit?" + UTM + "&utm_campaign=free_audit";
 const WATCH_URL = "https://buy.stripe.com/eVq7sKfoZaEs7W26vxgfu1p?utm_source=voidly_verify_cli&utm_medium=terminal&utm_campaign=pq_watch_149";
 const CONSULTANT_URL = "https://buy.stripe.com/4gM4gy2CddQE4JQaLNgfu1s";
+const SOLO_URL = "https://buy.stripe.com/fZueVc6St7sgb8eaLNgfu1t?utm_source=voidly_verify_cli&utm_medium=terminal&utm_campaign=pq_watch_solo_19";
 
 const USAGE = [
   "voidly-verify " + VERSION + "  schema " + SCHEMA,
@@ -285,6 +286,7 @@ function renderTable(rows, meta) {
   lines.push("Dated public dataset: " + DATASET + " \u00b7 per-host brief: " + FIX_URL);
   lines.push("A scan is a snapshot. PQ Watch re-scans up to 5 of your hostnames 30 days later and sends the dated diff memo, $149 one-time (refund if the re-scan is missed): " + WATCH_URL);
   lines.push("Watching one client for a consultant or MSP: PQ Watch Consultant, $49/mo (founding 5, locked 12 months), monthly cited brief + CLI run: " + CONSULTANT_URL);
+  lines.push("Watching your own endpoints monthly instead of a one-time re-scan: PQ Watch Solo, $19/mo (up to 3 hostnames, dated monthly diff brief, cancel anytime): " + SOLO_URL);
   if (classical > 0) {
     lines.push("Classical-only peer found (" + classical + " host" + (classical === 1 ? "" : "s") + "). Fix path \u2014 dated baseline plus a ranked three-step plan, $29 one-time: " +
       "https://voidly.ai/pq-fix?utm_source=voidly-verify&utm_medium=cli&utm_campaign=shield29#shield");
